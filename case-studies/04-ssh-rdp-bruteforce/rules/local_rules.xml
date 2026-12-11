@@ -1,0 +1,43 @@
+<group name="local,custom_bruteforce,">
+
+  <!-- SSH Brute Force -->
+  <rule id="100600" level="15">
+    <if_sid>5763</if_sid>
+    <description>
+      [CUSTOM] Critical SSH Brute Force Attack Detected
+    </description>
+    <group>ssh,bruteforce,attack,custom,</group>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+  </rule>
+
+  <!-- SSH Root Brute Force -->
+  <rule id="100601" level="16">
+    <if_sid>5760</if_sid>
+    <match>root</match>
+    <description>
+      [CUSTOM] SSH Root Account Brute Force
+    </description>
+    <group>ssh,root,attack,custom,</group>
+  </rule>
+
+  <!-- Repeated Windows authentication failures -->
+  <rule id="100602" level="10">
+    <if_sid>60204</if_sid>
+    <description>[CUSTOM] Multiple Windows Authentication Failures</description>
+    <group>windows,authentication_failures,custom,</group>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+  </rule>
+
+  <!-- Administrator Failed Login -->
+  <rule id="100603" level="9">
+    <if_sid>60122</if_sid>
+    <field name="win.eventdata.targetUserName">Administrator</field>
+    <description>[CUSTOM] Administrator Authentication Failure</description>
+    <group>windows,administrator,custom,</group>
+  </rule>
+
+</group>

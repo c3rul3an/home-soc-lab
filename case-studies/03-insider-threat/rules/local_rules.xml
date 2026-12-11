@@ -1,0 +1,9 @@
+<group name="local,sysmon,curl_exfiltration,">
+  <rule id="100510" level="8">
+    <if_group>sysmon_event1</if_group>
+    <field name="win.eventdata.image" type="pcre2">(?i)curl\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)-F\s+["']?files=@.*\.zip</field>
+    <description>Curl form upload of a ZIP file by $(win.eventdata.user)</description>
+    <group>lab3,file_upload,</group>
+  </rule>
+</group>
