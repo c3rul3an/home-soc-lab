@@ -1,0 +1,18 @@
+# Academic lab — Suricata on pfSense.
+# Reconstructed from the original write-up and screenshots, not exported from a running sensor.
+# IPs are normalized to the topology and observed alerts; SID 1000050 message follows the UI.
+# This reconstruction has not been re-tested. Lab-only, not production-ready.
+# Windows Server: 192.168.123.10; Kali test server: 192.168.124.10:8080 (HTTP).
+
+# Test 1: HTTP GET with curl User-Agent from Windows Server.
+alert http 192.168.123.10 any -> 192.168.124.10 8080 (msg:"Detect WinServer curl to Kali fake web server"; flow:established,to_server; http.method; content:"GET"; http.user_agent; content:"curl/"; startswith; classtype:misc-activity; sid:1000001; rev:1;)
+
+# Test 2: HTTP GET with URI prefix /lab/demo.
+alert http any any -> 192.168.124.10 8080 (msg:"LAB HTTP GET /lab/demo to Kali fake web server"; flow:established,to_server; http.method; content:"GET"; http.uri; content:"/lab/demo"; startswith; classtype:misc-activity; sid:1000020; rev:1;)
+
+# Test 3: Alert on an HTTP GET whose URI ends in .exe. This is not file content inspection.
+alert http any any -> 192.168.124.10 8080 (msg:"Detect EXE Download"; flow:established,to_server; http.method; content:"GET"; http.uri; content:".exe"; endswith; classtype:misc-activity; sid:1000040; rev:1;)
+
+# Test 4: Added during the Legacy Mode blocking test; keep this distinction from test 3.
+# Evidence: source IP in Blocked Hosts. Completion of packet/file blocking was not verified.
+drop http any any -> 192.168.124.10 8080 (msg:"BLOCK EXE Download"; flow:established,to_server; http.method; content:"GET"; http.uri; content:".exe"; endswith; classtype:misc-activity; sid:1000050; rev:1;)
