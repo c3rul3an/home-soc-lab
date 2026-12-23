@@ -1,26 +1,50 @@
-# SOC L1 — Điều tra cảnh báo trong home lab
+# SOC L1 Home Lab — Security Monitoring & Detection
 
-Đây là nơi mình ghi lại các bài thực hành SOC L1 trên hệ thống lab cá nhân. Mỗi case bắt đầu từ log của máy đích, đối chiếu với alert trên Wazuh, rồi ghi lại cách mình phân tích và xử lý ở vai trò analyst. Toàn bộ hoạt động được thực hiện trên các máy và tài khoản dùng để học tập.
+Repository ghi lại các dự án cá nhân và bài thực hành thuộc lĩnh vực Security Operations Center (SOC), tập trung vào phân tích log, phát hiện dấu hiệu tấn công, xây dựng custom detection rules và ghi nhận kết quả kiểm thử.
 
-Hiện repository tập trung vào **hai case**:
+Toàn bộ hoạt động được thực hiện trong môi trường lab phục vụ mục đích học tập.
+
+## Case Studies — Wazuh SIEM
 
 | Case | Nội dung | Tài liệu |
 | --- | --- | --- |
-| **03 — Truyền tệp ZIP giả lập** | Windows gửi ZIP tới Kali trong mạng lab. RUN01 có tệp nhận và SHA-256 trùng nhau; RULETEST có alert Wazuh `100510`; BLOCKTEST ghi nhận lỗi kết nối. | [Đọc case 03](case-studies/03-insider-threat/README.md) · [Báo cáo điều tra](case-studies/03-insider-threat/incident-report.md) |
-| **04 — Đăng nhập SSH và Windows thất bại** | Ubuntu ghi các lần thử SSH sai; Windows Server ghi Security Event `4625`. Wazuh hiển thị alert mặc định và các rule tự tạo `100600`, `100602`, `100603`. | [Đọc case 04](case-studies/04-ssh-rdp-bruteforce/README.md) · [Báo cáo điều tra](case-studies/04-ssh-rdp-bruteforce/incident-report.md) · [Bảng kiểm thử](case-studies/04-ssh-rdp-bruteforce/detection-validation.md) |
+| **03 — Simulated Data Transfer** | Mô phỏng truyền tệp ZIP từ Windows sang Kali. Kiểm tra SHA-256, cảnh báo Wazuh `100510` và kết quả kiểm thử chặn kết nối. | [README](case-studies/03-insider-threat/README.md) · [Incident Report](case-studies/03-insider-threat/incident-report.md) |
+| **04 — SSH & Windows Authentication Failures** | Phân tích log xác thực SSH trên Ubuntu và Windows Security Event `4625`. Kiểm thử alert mặc định và custom rules `100600`, `100602`, `100603`. | [README](case-studies/04-ssh-rdp-bruteforce/README.md) · [Incident Report](case-studies/04-ssh-rdp-bruteforce/incident-report.md) · [Detection Validation](case-studies/04-ssh-rdp-bruteforce/detection-validation.md) |
 
-## Mình làm gì trong mỗi case?
+## Academic Labs — Network Security
 
-1. Xác định máy nguồn, máy đích, tài khoản thử và khoảng thời gian xảy ra sự kiện.
-2. Đọc log gốc trước, sau đó đối chiếu timestamp, IP, tài khoản và rule ID trên Wazuh.
-3. Kiểm tra kết quả của rule tự tạo trên những lần thử cụ thể.
-4. Viết báo cáo ngắn: điều quan sát được, cách xử lý trong lab và ảnh cần bổ sung.
+| Lab | Nội dung | Tài liệu |
+| --- | --- | --- |
+| **01 — Suricata IDS/IPS on pfSense** | Quan sát lưu lượng TCP/HTTP bằng tcpdump, xây dựng custom rules dựa trên HTTP User-Agent và URI. Kiểm tra alert và cơ chế Legacy Mode blocking trên pfSense. | [README](academic-labs/01-suricata-ids-ips/README.md) · [Detection Validation](academic-labs/01-suricata-ids-ips/detection-validation.md) · [Custom Rules](academic-labs/01-suricata-ids-ips/rules/custom.rules) |
 
-Wazuh là SIEM chính. Case 03 dùng Windows, Sysmon và log máy nhận Kali; case 04 dùng log SSH trên Ubuntu và Windows Security Event. Rule của từng case nằm cạnh báo cáo: [rule case 03](case-studies/03-insider-threat/rules/local_rules.xml) và [rule case 04](case-studies/04-ssh-rdp-bruteforce/rules/local_rules.xml). Ảnh được đặt trong thư mục `evidence/` của chính case đó.
+## Technical Skills Practiced
 
-## Ghi chú khi đọc kết quả
+- **SIEM & Log Analysis:** Wazuh, Windows Security Event Logs, Sysmon, Linux authentication logs.
+- **Network Security:** pfSense, Suricata IDS/IPS, TCP/IP, HTTP, tcpdump.
+- **Detection Engineering:** Viết và kiểm thử custom rules trên Wazuh và Suricata.
+- **Security Investigation:** Đối chiếu log, timestamp, địa chỉ IP, tài khoản và rule ID.
+- **Incident Documentation:** Ghi nhận kết quả phân tích, minh chứng và giới hạn của từng kịch bản.
 
-- **Case 03:** RUN01 và RULETEST là hai lần thử khác nhau. Alert `100510` đang lưu thuộc RULETEST; ảnh hash hai đầu thuộc RUN01.
-- **Case 04:** bài thử Windows được thực hiện trong bối cảnh dùng RDP client, còn các event `4625` được ghi với `LogonType=3`. Rule `100602` được mô tả đúng theo phạm vi: nhiều lần xác thực Windows thất bại.
+## Investigation & Detection Workflow
 
-Các địa chỉ IP và dữ liệu trong bài chỉ thuộc mạng lab. Không đưa mật khẩu, dữ liệu thật hoặc thông tin riêng của người khác vào repository.
+1. Xác định môi trường lab và kịch bản kiểm thử.
+2. Tạo lưu lượng hoặc sự kiện cần giám sát.
+3. Thu thập và phân tích log hoặc network traffic.
+4. Đối chiếu sự kiện với alert trên Wazuh hoặc Suricata.
+5. Xây dựng và kiểm thử custom detection rules.
+6. Ghi nhận kết quả, minh chứng và giới hạn kiểm thử.
+
+## Custom Detection Rules
+
+- [Wazuh — Case 03](case-studies/03-insider-threat/rules/local_rules.xml)
+- [Wazuh — Case 04](case-studies/04-ssh-rdp-bruteforce/rules/local_rules.xml)
+- [Suricata — Lab 01](academic-labs/01-suricata-ids-ips/rules/custom.rules)
+
+Các ảnh minh chứng được lưu trong thư mục `evidence/` của từng case hoặc lab.
+
+## Testing Notes & Limitations
+
+- **Case 03:** RUN01 và RULETEST là hai lần thử khác nhau. Alert `100510` thuộc RULETEST; ảnh đối chiếu hash thuộc RUN01.
+- **Case 04:** Bài thử Windows được thực hiện trong bối cảnh sử dụng RDP client, nhưng Event `4625` ghi nhận `LogonType=3`. Rule `100602` phát hiện nhiều lần xác thực Windows thất bại.
+- **Suricata Lab:** Ghi nhận alert của bốn custom rules và xác nhận source IP xuất hiện trong Blocked Hosts. Chưa xác minh việc ngăn chặn hoàn toàn quá trình tải file EXE.
+- Các case và lab phản ánh kết quả thực hành trong môi trường kiểm thử, không phải kinh nghiệm vận hành SOC production.
