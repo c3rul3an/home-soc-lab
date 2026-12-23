@@ -1,43 +1,104 @@
-# Case 03 — Điều tra cảnh báo gửi tệp ZIP trong mạng lab
+# Case 03 — Incident Report: ZIP File Transfer Alert
 
 **Case ID:** SOC-CASE03  
-**Môi trường:** Home SOC lab được phép kiểm thử  
-**Disposition:** RUN01 có bằng chứng tệp ZIP đến Kali; RULETEST tạo alert Wazuh `100510`; nguyên nhân thất bại của BLOCKTEST chưa xác định.
+**Ngày kiểm thử:** 10/12/2026  
+**Alert:** Wazuh custom rule `100510`  
+**Môi trường:** Home SOC lab  
+**Disposition:** Hoạt động kiểm thử được xác định; alert khớp điều kiện rule.
 
-## 1. Tóm tắt
+## 1. Incident Summary
 
-Tài khoản thử nghiệm `CLIENT\lab_employee` trên Windows 10 chuẩn bị dữ liệu giả lập và gửi `Personal_Backup_RUN01.zip` tới Kali trong mạng lab. SHA-256 của ZIP trên Windows và bản Kali nhận được trùng nhau. Đây là bằng chứng một bản ZIP giống nhau về nội dung đã có ở hai đầu.
+Wazuh ghi nhận cảnh báo khi tiến trình `curl.exe` trên Windows 10 sử dụng tham số form upload để gửi tệp `Personal_Backup_RULETEST.zip` tới HTTP server trên Kali. Đây là hoạt động mô phỏng trong môi trường lab được phép kiểm thử.
 
-Trong lần thử **RULETEST** riêng biệt, Wazuh phát alert `100510` cho dòng lệnh `curl.exe` gửi `Personal_Backup_RULETEST.zip`; Kali cũng ghi nhận POST của RULETEST. Alert đang lưu không thuộc RUN01. Lần **BLOCKTEST** trả lỗi kết nối tới cổng 8000 vì đặt rule cho firewall.
+Mình xem dữ liệu cảnh báo, đối chiếu với log HTTP server và các lần kiểm thử liên quan để xác định hành vi mà rule phát hiện và kết quả quan sát được.
 
-## 2. Phạm vi và nguồn bằng chứng
+## 2. Alert Details
 
-| Thành phần | Vai trò | Bằng chứng hiện có |
-| --- | --- | --- |
-| Windows 10 (`192.168.23.144`) | Máy nguồn, `CLIENT\lab_employee` | Ba tệp staging, hash ZIP, dòng lệnh RULETEST trong alert, lỗi BLOCKTEST |
-| Kali (`192.168.23.129`) | Máy nhận HTTP trên cổng 8000 | Tệp RUN01, hash, log POST RUN01 và RULETEST |
-| Wazuh Server (`192.168.23.136`) | Thu thập và tạo cảnh báo | Ảnh rule `100510`, level `8`, dòng lệnh RULETEST |
+| Trường | Giá trị |
+| --- | --- |
+| Rule ID | `100510` |
+| Rule level | `8` |
+| Nguồn sự kiện | Sysmon Process Creation (Event ID 1) |
+| Máy nguồn | Windows 10 — `192.168.23.144` |
+| Tài khoản | `CLIENT\lab_employee` |
+| Process image | `C:\Windows\System32\curl.exe` |
+| Tệp trong command line | `Personal_Backup_RULETEST.zip` |
+| Đích trong command line | `192.168.23.129:8000/upload` |
+| Timestamp trên Wazuh Dashboard | 10/12/2026 21:42:16.750 |
+| Lần kiểm thử | RULETEST |
 
-Ảnh trong [`evidence/`](evidence/) là ảnh màn hình, không phải bản xuất log đầy đủ. SHA-256 dưới đây là của **ZIP**, không phải của từng tệp nguồn.
+Minh chứng: [Command line và dữ liệu tiến trình](evidence/07-alert100510.png) · [Rule ID, level và timestamp](evidence/08-alert100510.png).
 
-## 3. Diễn biến và đánh giá bằng chứng
+## 3. Investigation and Evidence Analysis
 
-| Lần thử | Quan sát và thời gian theo nguồn | Kết luận giới hạn |
-| --- | --- | --- |
-| Chuẩn bị | Ảnh `01-staging_hash.png` cho thấy `VIP_Customers.csv`, `Sales_Report.txt`, `VIP_Contracts.txt` trong staging; PowerShell hiển thị hash của `Personal_Backup_RUN01.zip`. | Chưa có ảnh liệt kê thành viên bên trong ZIP hoặc thao tác nén. |
-| RUN01 | Log Kali ghi POST `/upload` từ `.144` lúc **08:59:26, 10/12/2026**, trả `204` và lưu ZIP. Ảnh `02-RUN01.png` hiển thị tệp **515 byte** cùng SHA-256 trùng với Windows. | Có bằng chứng ZIP tới Kali; chưa có alert `100510` của RUN01 trong bộ ảnh. |
-| RULETEST | Log Kali ghi POST lúc **09:42:15, 10/12/2026**, trả `204`. Ảnh `03-alert100510.png` chứa lệnh gửi `Personal_Backup_RULETEST.zip`; ảnh `04-alert100510.png` cho thấy rule `100510`, level `8`, timestamp Dashboard **21:42:16.750, 10/12/2026**. | Rule phát alert cho RULETEST. |
-| BLOCKTEST | Ảnh `05-blocktest.png` cho thấy `curl: (7) Failed to connect` tới `.129:8000`. | Kết nối TCP không thiết lập do firewall chặn upload. |
+### 3.1. Xác định hành vi kích hoạt cảnh báo
 
-SHA-256 của ZIP RUN01 trên Windows và Kali:
+Dữ liệu tiến trình trong alert cho thấy `curl.exe` được thực thi với tham số upload form và tên tệp ZIP. Các trường `win.eventdata.image` và `win.eventdata.commandLine` tương ứng với điều kiện đã cấu hình trong [rule 100510](rules/local_rules.xml).
+
+Alert xác nhận điều kiện phát hiện về tiến trình và dòng lệnh. Để đánh giá request tại máy nhận, mình xem thêm HTTP server log thay vì chỉ dựa vào alert.
+
+### 3.2. Đối chiếu log phía máy nhận
+
+HTTP server trên Kali ghi nhận POST của RULETEST lúc **09:42:15 ngày 10/12/2026** theo server log, với HTTP status `204`.
+
+Đối chiếu tên tệp và thông tin kết nối cho thấy sự kiện Wazuh và request phía máy nhận phù hợp với kịch bản RULETEST.
+
+Timestamp trên dashboard và server log được giữ theo từng nguồn hiển thị. Chênh lệch thời gian giữa hai nguồn không được dùng để tính độ trễ phát hiện.
+
+Minh chứng: [HTTP server log trên Kali](evidence/06-kali.png).
+
+### 3.3. Đối chiếu với lần kiểm thử truyền tệp
+
+RUN01 là một lần gửi tệp riêng, được dùng để kiểm tra kết quả truyền và tính toàn vẹn của bản ZIP.
+
+| Nguồn | Bằng chứng |
+| --- | --- |
+| Windows | SHA-256 của `Personal_Backup_RUN01.zip` |
+| Kali | POST `/upload` lúc 08:59:26 ngày 10/12/2026, HTTP 204; tệp ZIP nhận được có kích thước 515 byte |
+| Hai đầu | Cùng giá trị SHA-256 |
 
 ```text
 1c462bd6d65a1197b1458482de583cf31a3d210f200184872fe747ee00ea90b6
 ```
 
-## 4. Đánh giá alert 
+Giá trị hash trùng nhau xác nhận bản ZIP được kiểm tra trên Windows và bản ZIP tại Kali có cùng nội dung. Kết quả hash thuộc RUN01; alert `100510` đang được phân tích thuộc RULETEST.
 
-Rule trong [`rules/local_rules.xml`](rules/local_rules.xml) dựa trên nhóm sự kiện tạo tiến trình Sysmon Event 1: khớp `curl.exe` và đối số dạng `-F files=@...zip`. Nó nhận diện **lệnh chạy**, không kiểm tra HTTP thành công, số byte truyền hoặc tệp có mặt ở máy nhận. Wazuh level `8` là mức của rule.
+Minh chứng: [Hash trên Windows](evidence/01-staging_hash.png) · [Hash và tệp trên Kali](evidence/02-RUN01.png) · [Sysmon Event 1](evidence/03-id1.png) · [Sysmon Event 3](evidence/04-id3.png).
 
-**Kết luận triage:** RUN01 là một lần truyền ZIP được chứng minh bằng tệp và hash; RULETEST là lần phát alert được chứng minh bằng ảnh Wazuh; BLOCKTEST chứng minh kết nối thất bại. 
+## 4. Alert Assessment
 
+| Nội dung đánh giá | Kết quả |
+| --- | --- |
+| Hành vi được phát hiện | Tiến trình curl chạy lệnh form upload tệp ZIP |
+| Điều kiện rule | Khớp với alert `100510` |
+| Request tại máy nhận | Kali ghi nhận POST của RULETEST, HTTP 204 |
+| Bối cảnh | Tài khoản và dữ liệu giả lập; máy nhận thuộc mạng lab |
+| Phân loại trong bài thực hành | Cảnh báo khớp điều kiện phát hiện trong hoạt động kiểm thử được phép |
+
+Rule level 8 là mức được cấu hình cho alert Wazuh. Việc đánh giá mức độ nghiêm trọng của một sự cố thực tế cần dựa trên bối cảnh tài khoản, tài sản và dữ liệu liên quan.
+
+## 5. Response Actions and Follow-up Test
+
+Trong lab, mình cấu hình outbound firewall rule trên Windows để kiểm thử kết nối tới HTTP server.
+
+Ảnh PowerShell ghi nhận rule `Lab3 Block Kali Upload 8000` với các thuộc tính `Enabled=True`, `Direction=Outbound`, `Action=Block` và `Profile=Any`.
+
+Trong BLOCKTEST, lệnh gửi `Personal_Backup_BLOCKTEST.zip` tới máy nhận trả về:
+
+```text
+curl: (7) Failed to connect
+```
+
+Kết quả quan sát là kết nối TCP tới máy nhận không được thiết lập trong lần thử. Ảnh firewall ghi lại cấu hình rule; ảnh terminal ghi lại kết quả kết nối.
+
+Minh chứng: [Cấu hình outbound firewall rule](evidence/09-firewall.png) · [Kết quả BLOCKTEST](evidence/05-blocktest.png).
+
+## 6. Final Disposition
+
+- **RULETEST:** Alert `100510` khớp điều kiện process và command line; HTTP server ghi nhận request tương ứng.
+- **RUN01:** Có bằng chứng tệp ZIP tại máy nhận và SHA-256 trùng với máy nguồn.
+- **BLOCKTEST:** Ghi nhận cấu hình outbound firewall rule và lỗi kết nối trong lần thử.
+
+Kết luận của case là kết quả kiểm thử rule và đối chiếu log trong môi trường lab, không phải kết luận về một sự cố tuồn dữ liệu thực tế.
+
+[Xem tổng quan và các bước thực hành](README.md)

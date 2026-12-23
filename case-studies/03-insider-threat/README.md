@@ -1,47 +1,75 @@
-# Case 03 — Phát hiện truyền tệp ZIP giả lập trong mạng lab
+# Case 03 — Simulated Data Transfer
 
-## 1. Mục tiêu và phạm vi
+**Focus:** Wazuh SIEM · Sysmon · Log Analysis · Custom Detection Rule
 
-Mô phỏng tài khoản nhân viên chuẩn bị dữ liệu giả lập, nén thành ZIP và gửi tới một máy nhận trong mạng lab. Windows 10 (`192.168.23.144`) là máy nguồn, Kali (`192.168.23.129`) là máy nhận HTTP, Wazuh Server (`192.168.23.136`) thu thập cảnh báo. Đích nhận nằm trong mạng nội bộ, không phải Internet; hoạt động được cho phép và không đại diện cho sự cố insider thực tế.
+Mô phỏng tình huống một tài khoản nhân viên gửi tệp ZIP chứa dữ liệu giả lập từ Windows sang máy nhận HTTP trên Kali. Mục tiêu là quan sát hoạt động truyền tệp, phát hiện lệnh upload bằng curl trên Wazuh và kiểm tra kết nối khi cấu hình Windows Firewall.
 
-Ba lần thử được phân biệt: **RUN01** để kiểm tra tệp đã đến máy nhận, **RULETEST** để kiểm tra alert, và **BLOCKTEST** để quan sát lỗi kết nối.
+Toàn bộ hoạt động được thực hiện trong home SOC lab. Máy nhận nằm trong mạng nội bộ, không phải máy chủ trên Internet.
 
-## 2. Chuẩn bị và kiểm tra tệp
+## 1. Lab Environment
 
-Tài khoản được sử dụng là `CLIENT\lab_employee`, ba tệp giả lập trong staging và SHA-256 của ZIP `Personal_Backup_RUN01.zip`.
+| Thiết bị | IP | Vai trò |
+| --- | --- | --- |
+| Windows 10 | `192.168.23.144` | Máy nguồn, tài khoản `CLIENT\lab_employee`, Sysmon và Windows Firewall |
+| Kali Linux | `192.168.23.129` | HTTP server nhận tệp tại TCP port 8000 |
+| Wazuh Server | `192.168.23.136` | Thu thập sự kiện và hiển thị cảnh báo |
 
-![Danh sách tệp staging và hash ZIP trên Windows](evidence/01-staging_hash.png)
-
-## 3. RUN01 — tệp đến máy nhận
-
-Kali ghi nhận POST `/upload` của RUN01 lúc 08:59:26 ngày 10/12/2026 và lưu `Personal_Backup_RUN01.zip`. Tệp trên Kali có kích thước 515 byte; SHA-256 tại hai đầu cùng bằng:
-
-```text
-1c462bd6d65a1197b1458482de583cf31a3d210f200184872fe747ee00ea90b6
+```mermaid
+flowchart LR
+    W["Windows 10<br/>192.168.23.144"]
+    K["Kali Linux<br/>192.168.23.129:8000"]
+    S["Wazuh Server<br/>192.168.23.136"]
+    W -->|"HTTP POST /upload"| K
+    W -->|"Sysmon events"| S
 ```
 
-Bản ZIP tại máy nhận giống bản được kiểm tra trên Windows.
-![Tệp RUN01 và hash trên Kali](evidence/02-RUN01.png)
-![EventID 1 trên Sysmon](evidence/03-id1.png)
-![EventID 3 trên Sysmon](evidence/04-id3.png)
+## 2. Lab Workflow
 
-## 4. RULETEST — kiểm tra phát hiện
+### Chuẩn bị dữ liệu
 
-`curl.exe` gửi **`Personal_Backup_RULETEST.zip`** tới `192.168.23.129:8000/upload`; rule `100510` phát alert level `8`. Log máy nhận ghi nhận POST RULETEST và trả `204`.
+Tạo kịch bản truyền tệp ZIP với dữ liệu giả lập trong thư mục staging:
 
-![Dòng lệnh RULETEST trong Wazuh](evidence/07-alert100510.png)
-![Rule ID, mức cảnh báo và timestamp trong Wazuh](evidence/08-alert100510.png)
-![Log upload của RUN01 và RULETEST trên Kali](evidence/06-kali.png)
+- `VIP_Customers.csv`
+- `Sales_Report.txt`
+- `VIP_Contracts.txt`
 
-## 5. BLOCKTEST — kết nối thất bại
+[Ảnh thư mục staging và hash trên Windows](evidence/01-staging_hash.png).
 
-![Rule firewall block upload](evidence/09-firewall.png)
-Lệnh gửi `Personal_Backup_BLOCKTEST.zip` tới cổng 8000 trả `curl: (7) Failed to connect`. Có thể kết luận lần thử này **không thiết lập được kết nối TCP**; chưa thể xác định firewall là nguyên nhân khi thiếu bằng chứng listener và rule firewall tại đúng thời điểm thử.
+### Thiết lập phát hiện
 
-![Lỗi kết nối trong lần BLOCKTEST](evidence/05-blocktest.png)
+Sử dụng Sysmon Event ID 1 (Process Creation) và Event ID 3 (Network Connection) để quan sát sự kiện trên Windows.
 
-## 6. Kết luận và ảnh sẽ bổ sung
+Custom rule Wazuh `100510` được viết dựa trên nhóm `sysmon_event1`, với điều kiện:
 
-- RUN01 có tệp ZIP ở hai đầu với SHA-256 trùng nhau; RULETEST có alert `100510` và log POST trên Kali; BLOCKTEST thất bại khi kết nối cổng 8000.
+- Process image kết thúc bằng `curl.exe`.
+- Command line khớp mẫu form upload tệp ZIP theo regex trong rule.
 
-Rule dùng trong lab: [`rules/local_rules.xml`](rules/local_rules.xml). Báo cáo phân tích và quyết định xử lý: [`incident-report.md`](incident-report.md).
+[Xem custom rule](rules/local_rules.xml).
+
+Rule phát hiện dòng lệnh upload bằng curl; thông tin về kết quả truyền tệp được đối chiếu bằng log máy nhận và kiểm tra hash.
+
+## 3. Testing Scenarios
+
+| Lần thử | Mục tiêu | Kết quả |
+| --- | --- | --- |
+| RUN01 | Kiểm tra truyền tệp từ Windows sang Kali | Tệp ZIP tại Kali có kích thước 515 byte và SHA-256 trùng với bản trên Windows |
+| RULETEST | Kiểm thử custom rule | Wazuh ghi nhận alert `100510` (level 8); Kali ghi nhận POST với HTTP status 204 |
+| BLOCKTEST | Kiểm tra cấu hình outbound firewall và kết nối tới máy nhận | Firewall rule được ghi nhận với action Block; curl báo lỗi kết nối tới port 8000 |
+
+Ba lần kiểm thử là các kịch bản riêng. Hash của RUN01 và alert của RULETEST được lưu theo đúng lần thử tương ứng.
+
+## 4. Project Outcomes
+
+- Đối chiếu Sysmon, Wazuh alerts và HTTP server log trong kịch bản truyền tệp.
+- Viết và kiểm thử một custom Wazuh rule dựa trên process image và command line.
+- Kiểm tra SHA-256 của tệp ở hai đầu và ghi nhận kết quả kiểm thử firewall.
+
+**Tools:** Wazuh, Sysmon, Windows, Kali Linux, curl, Windows Firewall.
+
+## 5. Documentation
+
+- [Incident Report — Phân tích alert 100510 và đối chiếu bằng chứng](incident-report.md)
+- [Custom Detection Rule](rules/local_rules.xml)
+- [Evidence — Ảnh minh chứng gốc](evidence/)
+
+Báo cáo điều tra trình bày chi tiết dữ liệu cảnh báo, kết quả xác minh và đánh giá từng nguồn bằng chứng.
