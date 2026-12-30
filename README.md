@@ -1,50 +1,53 @@
-# SOC L1 Home Lab — Security Monitoring & Detection
+# Home SOC Lab — SIEM, SOAR & Incident Investigation
 
-Repository ghi lại các dự án cá nhân và bài thực hành thuộc lĩnh vực Security Operations Center (SOC), tập trung vào phân tích log, phát hiện dấu hiệu tấn công, xây dựng custom detection rules và ghi nhận kết quả kiểm thử.
+Portfolio thực hành về giám sát an ninh, detection engineering và điều tra sự cố trong môi trường lab. Repository ghi lại kiến trúc, rule, kết quả kiểm thử cùng giới hạn của từng kịch bản; các kết luận chỉ áp dụng trong phạm vi evidence được lưu.
 
-Toàn bộ hoạt động được thực hiện trong môi trường lab phục vụ mục đích học tập.
+## 1. Project Overview
 
-## Case Studies — Wazuh SIEM
+Lab chính sử dụng Wazuh SIEM để thu thập log Windows/Linux. Các alert được chọn theo Wazuh integration filter mới được chuyển tiếp đến Shuffle; workflow chuẩn hóa alert và tạo TheHive Alert. Analyst triage, điều tra và tạo/đóng Case thủ công.
 
-| Case | Nội dung | Tài liệu |
+```mermaid
+flowchart LR
+    E["Windows / Linux endpoints"] --> W["Wazuh SIEM"]
+    W -->|"Selected alerts only"| S["Shuffle SOAR"]
+    S --> A["TheHive Alert"]
+    A --> T["Analyst Triage & Investigation"]
+    T --> C["Case Closure"]
+```
+
+Suricata/pfSense là academic lab riêng, chưa tích hợp vào luồng Wazuh → Shuffle → TheHive.
+
+## 2. Lab Architecture
+
+| Thành phần | Vai trò |
+| --- | --- |
+| Windows và Linux endpoints | Phát sinh Windows Security Events, Sysmon và Linux authentication logs trong kịch bản lab. |
+| Wazuh Server | Thu thập log, áp dụng built-in/custom rules và hiển thị alerts. |
+| SOC Automation Server (`soc-automation`) | Chạy Shuffle và TheHive. |
+| Shuffle | Nhận alert được chọn, chuẩn hóa field, ánh xạ severity và gửi yêu cầu tạo TheHive Alert. |
+| TheHive | Lưu Alert, observables và Case do analyst quản lý. |
+| pfSense + Suricata | Mạng thử nghiệm riêng cho traffic HTTP, IDS signatures và Legacy Mode blocking. |
+
+## 3. Case Studies
+
+| Case | Kết quả tiêu biểu | Tài liệu và rules |
 | --- | --- | --- |
-| **03 — Simulated Data Transfer** | Mô phỏng truyền tệp ZIP từ Windows sang Kali. Kiểm tra SHA-256, cảnh báo Wazuh `100510` và kết quả kiểm thử chặn kết nối. | [README](case-studies/03-insider-threat/README.md) · [Incident Report](case-studies/03-insider-threat/incident-report.md) |
-| **04 — SSH & Windows Authentication Failures** | Phân tích log xác thực SSH trên Ubuntu và Windows Security Event `4625`. Kiểm thử alert mặc định và custom rules `100600`, `100602`, `100603`. | [README](case-studies/04-ssh-rdp-bruteforce/README.md) · [Incident Report](case-studies/04-ssh-rdp-bruteforce/incident-report.md) · [Detection Validation](case-studies/04-ssh-rdp-bruteforce/detection-validation.md) |
+| **04 — Authentication Failures & SOAR** | Kiểm thử SSH/Windows rules; rule `100602` tương quan 8 lần thất bại trong 240 giây. E2E ghi nhận 9 Event 4625, alert ở sự kiện thứ 8, Shuffle hoàn tất và TheHive Alert được tạo. Analyst hoàn tất 3 investigation tasks và đóng Case với `True Positive`, `Impact: No`. | [README, validation và evidence](case-studies/04-ssh-rdp-bruteforce/README.md) · [Incident report](case-studies/04-ssh-rdp-bruteforce/incident-report.md) · [Wazuh rules](case-studies/04-ssh-rdp-bruteforce/rules/local_rules.xml) |
+| **03 — Simulated Data Transfer** | Ba kịch bản riêng: RUN01 xác minh truyền tệp và SHA-256; RULETEST xác minh Wazuh alert `100510` cùng HTTP log; BLOCKTEST ghi nhận firewall rule và lỗi kết nối. | [README](case-studies/03-insider-threat/README.md) · [Incident report](case-studies/03-insider-threat/incident-report.md) · [Wazuh rule](case-studies/03-insider-threat/rules/local_rules.xml) |
 
-## Academic Labs — Network Security
+## 4. Academic Labs
 
-| Lab | Nội dung | Tài liệu |
+| Lab | Kết quả tiêu biểu | Tài liệu và rules |
 | --- | --- | --- |
-| **01 — Suricata IDS/IPS on pfSense** | Quan sát lưu lượng TCP/HTTP bằng tcpdump, xây dựng custom rules dựa trên HTTP User-Agent và URI. Kiểm tra alert và cơ chế Legacy Mode blocking trên pfSense. | [README](academic-labs/01-suricata-ids-ips/README.md) · [Detection Validation](academic-labs/01-suricata-ids-ips/detection-validation.md) · [Custom Rules](academic-labs/01-suricata-ids-ips/rules/custom.rules) |
+| **01 — Suricata IDS/IPS on pfSense** | Quan sát TCP/HTTP bằng tcpdump; xác minh bốn custom SID. Legacy Mode đưa source IP vào Blocked Hosts, nhưng chưa chứng minh chặn hoàn toàn file download. | [README](academic-labs/01-suricata-ids-ips/README.md) · [Custom rules](academic-labs/01-suricata-ids-ips/rules/custom.rules) |
 
-## Technical Skills Practiced
+## 5. Technical Skills Practiced
 
-- **SIEM & Log Analysis:** Wazuh, Windows Security Event Logs, Sysmon, Linux authentication logs.
-- **Network Security:** pfSense, Suricata IDS/IPS, TCP/IP, HTTP, tcpdump.
-- **Detection Engineering:** Viết và kiểm thử custom rules trên Wazuh và Suricata.
-- **Security Investigation:** Đối chiếu log, timestamp, địa chỉ IP, tài khoản và rule ID.
-- **Incident Documentation:** Ghi nhận kết quả phân tích, minh chứng và giới hạn của từng kịch bản.
-
-## Investigation & Detection Workflow
-
-1. Xác định môi trường lab và kịch bản kiểm thử.
-2. Tạo lưu lượng hoặc sự kiện cần giám sát.
-3. Thu thập và phân tích log hoặc network traffic.
-4. Đối chiếu sự kiện với alert trên Wazuh hoặc Suricata.
-5. Xây dựng và kiểm thử custom detection rules.
-6. Ghi nhận kết quả, minh chứng và giới hạn kiểm thử.
-
-## Custom Detection Rules
-
-- [Wazuh — Case 03](case-studies/03-insider-threat/rules/local_rules.xml)
-- [Wazuh — Case 04](case-studies/04-ssh-rdp-bruteforce/rules/local_rules.xml)
-- [Suricata — Lab 01](academic-labs/01-suricata-ids-ips/rules/custom.rules)
-
-Các ảnh minh chứng được lưu trong thư mục `evidence/` của từng case hoặc lab.
-
-## Testing Notes & Limitations
-
-- **Case 03:** RUN01 và RULETEST là hai lần thử khác nhau. Alert `100510` thuộc RULETEST; ảnh đối chiếu hash thuộc RUN01.
-- **Case 04:** Bài thử Windows được thực hiện trong bối cảnh sử dụng RDP client, nhưng Event `4625` ghi nhận `LogonType=3`. Rule `100602` phát hiện nhiều lần xác thực Windows thất bại.
-- **Suricata Lab:** Ghi nhận alert của bốn custom rules và xác nhận source IP xuất hiện trong Blocked Hosts. Chưa xác minh việc ngăn chặn hoàn toàn quá trình tải file EXE.
-- Các case và lab phản ánh kết quả thực hành trong môi trường kiểm thử, không phải kinh nghiệm vận hành SOC production.
+- **SIEM & Log Analysis:** Wazuh, Windows Security Events, Sysmon và Linux authentication logs.
+- **Detection Engineering:** xây dựng và kiểm thử custom rules trên Wazuh và Suricata; đọc parent/child relationships, correlation threshold và xác minh alert bằng log nguồn.
+- **SOAR Automation:** Shuffle normalization, field mapping và severity mapping.
+- **Alert Triage & Classification:** đối chiếu alert với kịch bản, tài khoản, endpoint và event source.
+- **Incident Investigation:** correlation theo timestamp, source IP và dữ liệu endpoint; đánh giá phạm vi truy vấn.
+- **Case Management:** analyst investigation tasks, MITRE ATT&CK mapping và disposition trong TheHive.
+- **Network Security:** pfSense, Suricata, TCP/HTTP và tcpdump.
+- **Incident Documentation:** evidence references, timeline, kết quả và giới hạn kết luận.

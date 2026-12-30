@@ -1,36 +1,82 @@
-# Case 04 — Báo cáo điều tra đăng nhập thất bại
+# Case 04 — Incident Report: Authentication Failures
 
-**Mã case:** SOC-CASE04  
-**Ngày thử nghiệm:** 06/12/2026, giờ Việt Nam (UTC+07:00)  
-**Nguồn xem xét:** Ubuntu `journalctl`, Windows Security Event, Wazuh Dashboard và [rule tự tạo](rules/local_rules.xml)
+| Trường | Giá trị |
+| --- | --- |
+| Case | SOC-CASE04 |
+| Detection validation ban đầu | 06/12/2026 (UTC+07:00) |
+| SOAR E2E validation | 31/12/2026 (UTC+07:00) |
 
-## 1. Tóm tắt
+**Phạm vi:** SSH authentication logs, Windows Security Events và chuỗi Wazuh → Shuffle → TheHive.
 
-Mình kiểm tra hai tình huống: nhiều lần đăng nhập SSH sai trên Ubuntu và các lần đăng nhập Windows sai trên domain controller. Log máy đích cho biết tài khoản, IP nguồn và thời gian; Wazuh hiển thị cảnh báo mặc định và các alert tự tạo `100600`, `100602`, `100603`. Đây là hoạt động kiểm thử trong lab, vì vậy cách xử lý là ghi nhận kết quả rule và lưu bằng chứng cho từng lần thử.
+## 1. Incident Summary
 
-## 2. Trình tự điều tra
+Case 04 gồm các kịch bản lab về SSH authentication failures trên Ubuntu và Windows authentication failures. Đợt E2E ngày 31/12/2026 tập trung vào rule `100602` cho `soc-rdp-test`; hoạt động là controlled simulation trong lab. Báo cáo phân biệt các lần thử ngày 06/12 với E2E run ngày 31/12.
 
-| Bước | Điều mình thấy trong log và alert | Ảnh |
+## 2. Alert Details
+
+| Trường | Giá trị E2E |
+| --- | --- |
+| Wazuh Alert ID | `1798652781.729838` |
+| Wazuh rule / level | `100602` / 10; parent `60204` |
+| Agent | `003` — `windows-server-01` |
+| Target username | `soc-rdp-test` |
+| Event | Windows Security Event `4625` |
+| Source IP | `192.168.23.1` |
+| `LogonType` | `3` |
+| `SubStatus` | `0xC000006A` |
+| MITRE ATT&CK | `T1110` — Brute Force / Credential Access |
+| TheHive Alert | `~40988792`, severity 3 (High), `sourceRef=1798652781.729838` |
+| TheHive Case | #2, `~40992888` |
+
+Severity 3 (High) là giá trị severity được integration ánh xạ; TheHive Case ghi `Impact: No`. Hai trường này thể hiện hai khía cạnh khác nhau.
+
+## 3. Investigation Timeline
+
+| Timestamp (+07:00), 31/12/2026 | Hoạt động và kết quả | Evidence |
 | --- | --- | --- |
-| Xem log SSH ban đầu | Ubuntu ghi các lần `Failed password` của `soc_case04_invalid` từ `192.168.23.129`, khoảng 14:48:45–14:49:29. Wazuh phát alert mặc định `5712` lúc 14:49:03, level 10. | [Log Ubuntu](evidence/03-ssh-invalid-user-log.png), [alert 5712](evidence/04-ssh-5712-detail.png) |
-| Xem log đăng nhập Windows | Security Event `4625` cho `soc-rdp-test` và `Administrator` ghi IP `192.168.23.1`, `LogonType=3` và `SubStatus=0xC000006A`. | [Tài khoản thử](evidence/11-windows-4625-repeated.png), [Administrator](evidence/13-admin-4625.png) |
-| Thử rule SSH tự tạo | Với tài khoản `lab`, Ubuntu ghi nhiều lần sai từ 16:25:01 đến 16:25:43. Wazuh có các sự kiện `5760` và alert `100600` lúc 16:25:32, level 15. Alert xuất hiện khi đợt thử vẫn đang diễn ra. | [Log Ubuntu](evidence/06-ssh-lab-failures-log.png), [Wazuh](evidence/07-ssh-100600-detail.png) |
-| Thử rule Windows tự tạo | Alert mới `100603` lúc 22:14:07, level 9, hiển thị tài khoản `Administrator`; alert mới `100602` lúc 22:16:29, level 10, đi cùng dữ liệu `soc-rdp-test`. | [Tổng quan](evidence/02-windows-alerts.png), [chi tiết 100603](evidence/17-admin-100603.png), [chi tiết 100602](evidence/16-final-100602-detail.png) |
+| 00:40:49–01:00:00 | Wazuh Dashboard query cho agent `003`, Event `4625` và `soc-rdp-test` trả về 9 bản ghi. | [Wazuh correlation](evidence/soar-evidence/02-wazuh-4625-correlation.png) |
+| 00:44:17.671 | Event `4625` đầu tiên trong chuỗi được rà soát. | [Windows Security log](evidence/soar-evidence/04-windows-auth-log-verification.png) |
+| 00:46:21.387 | Sự kiện khớp thứ 8 kích hoạt rule `100602`, level 10; khoảng 123.716 giây sau Event đầu tiên. | [Wazuh alert](evidence/soar-evidence/01-wazuh-alert-detail.png) · [Correlation có timestamp mili giây](evidence/soar-evidence/02-wazuh-4625-correlation.png) |
+| 00:46:27.527 | Event `4625` thất bại cuối cùng trong chuỗi được rà soát. | [Windows Security log](evidence/soar-evidence/04-windows-auth-log-verification.png) |
+| 00:46:23–00:46:32 | Shuffle execution `FINISHED`. Khoảng 9 giây là execution duration, không phải tổng end-to-end latency. | [Shuffle execution](evidence/soar-evidence/05-shuffle-execution.png) |
+| 00:46 | TheHive API trả `HTTP 201`; tạo Alert `~40988792`. `sourceRef` khớp Wazuh Alert ID. | [API response](evidence/soar-evidence/06-shuffle-api-response.png) · [Alert details](evidence/soar-evidence/07-thehive-alert-detail.png) |
+| 01:35 | Analyst tạo TheHive Case #2 (`~40992888`). | [Case tasks](evidence/soar-evidence/11-thehive-case-closure.png) |
+| 02:09 | Case có end date; ba investigation tasks ở trạng thái completed. | [Case closure view](evidence/soar-evidence/11-thehive-case-closure.png) |
 
-Trong ảnh SSH của tài khoản không tồn tại có **12 dòng `Failed password`**; ảnh của tài khoản `lab` có **11 dòng `Failed password`** trong cửa sổ đang hiển thị. Mình dùng số dòng nhìn thấy trong ảnh thay cho số lượt nhập mật khẩu hoặc số phiên kết nối. Các dòng SSH và alert Wazuh được đối chiếu theo tài khoản, máy và thời gian.
+## 4. Log Analysis & Correlation
 
-## 3. Rule và cách đọc kết quả
+### Validation ban đầu — 06/12/2026
 
-| Rule | Điều kiện trong file cấu hình | Kết quả lần thử |
-| --- | --- | --- |
-| `100600` | Kế thừa `5763`, mô tả SSH brute force, level 15 | Có alert lúc 16:25:32; gần đó là các sự kiện `5760` của `lab`. |
-| `100602` | Kế thừa `60204`, mô tả nhiều lần xác thực Windows thất bại, level 10 | Có alert mới lúc 22:16:29; ảnh chi tiết chứa `soc-rdp-test`, IP `.1`, `LogonType=3`. |
-| `100603` | Kế thừa `60122`, lọc `TargetUserName=Administrator`, level 9 | Có alert mới lúc 22:14:07; ảnh chi tiết hiển thị `Administrator`. |
+- **SSH-BASE:** Ubuntu ghi 11 dòng `Failed password` cho `soc_case04_invalid` từ `192.168.23.129`, từ 14:48:45 đến 14:49:27; kết nối đóng lúc 14:49:29. Wazuh rule `5712`, level 10, xuất hiện lúc 14:49:03. [SSH log](evidence/03-ssh-invalid-user-log.png) · [Alert](evidence/04-ssh-5712-detail.png)
+- **SSH-CUSTOM:** 11 dòng `Failed password` cho `lab` từ Kali trong khoảng 16:25:01–16:25:43; Wazuh ghi sự kiện `5760` và custom rule `100600`, level 15, lúc 16:25:32. [SSH log](evidence/06-ssh-lab-failures-log.png) · [Alert](evidence/07-ssh-100600-detail.png)
+- **Windows:** Event `4625` ghi nhận `soc-rdp-test` và `Administrator`, source IP `192.168.23.1`, `LogonType=3` và `SubStatus=0xC000006A` (mật khẩu không chính xác). Rule `100603`, level 9, alert lúc 22:14:07 cho Administrator; rule `100602`, level 10, alert lúc 22:16:29 cho `soc-rdp-test`. [Windows events](evidence/11-windows-4625-repeated.png) · [Alert list](evidence/02-windows-alerts.png)
 
-Bài thử được thực hiện từ RDP client; DC01 ghi nhận các lần xác thực thất bại dưới Event 4625, Logon Type 3. Rule 100602 phát hiện lỗi xác thực Windows lặp lại.
+### E2E correlation — 31/12/2026
 
-## 4. Xử lý ở vai trò SOC L1
+Windows Security log xác nhận **9 Event 4625** với username, source IP, `LogonType=3` và `SubStatus=0xC000006A` tương ứng. Wazuh Dashboard query có 9 hits: 8 alert rule `60122` và 1 aggregate alert rule `100602`. Alert tổng hợp xuất hiện tại lần thất bại thứ 8, không phải Event thứ 10.
 
-Mình đối chiếu alert với log gốc, tài khoản, IP nguồn và khung giờ thử. Cả hai IP nguồn đều thuộc lab và hoạt động diễn ra theo bài thử, nên kết quả được ghi vào hồ sơ kiểm thử rule. Khi gặp mẫu tương tự trong môi trường vận hành, bước tiếp theo là kiểm tra chủ tài khoản, máy nguồn, số lần sai, thời điểm có lần đăng nhập thành công và những tài sản liên quan trước khi chuyển cấp.
+Truy vấn Event `4624` cho agent `003` và `soc-rdp-test` trong khoảng 00:40:49–01:00:00 không trả về kết quả. Đây chỉ là kết quả trong cửa sổ truy vấn đã xem. [Event 4624 query](evidence/soar-evidence/03-wazuh-4624-query.png)
 
-Xem [README](README.md) để theo dõi ảnh theo thứ tự và [bảng kiểm thử](detection-validation.md) để tra nhanh từng kết quả.
+## 5. MITRE ATT&CK Mapping
+
+Wazuh rule `100602` hiển thị `T1110` — Brute Force, tactic Credential Access. TheHive Alert ghi `TTPs (0)`; T1110 được analyst thêm vào Case #2. Evidence xác nhận mapping thuộc Case, không phải thao tác tự động của Shuffle. [Wazuh mapping](evidence/soar-evidence/01-wazuh-alert-detail.png) · [TheHive Case TTP](evidence/soar-evidence/09-thehive-mitre-mapping.png)
+
+## 6. Investigation Tasks
+
+TheHive Case #2 ghi nhận ba task đã hoàn thành:
+
+1. `Detection & Automation Validation`
+2. `Authentication Log Correlation`
+3. `Impact Assessment & Disposition`
+
+Case view hiển thị trạng thái `True Positive`, `Impact: No` và end date `31/12/2026 02:09` (giờ local của lab theo evidence). [Evidence task completion và Case status](evidence/soar-evidence/11-thehive-case-closure.png)
+
+## 7. Classification, Impact & Disposition
+
+- **Detection classification:** True Positive — rule phát hiện đúng chuỗi authentication failures được mô phỏng.
+- **Operational classification:** Authorized simulation / Benign Positive.
+- **Impact:** TheHive Case ghi `Impact: No`. Severity 3 (High) của Alert là mapping từ Wazuh level 10, không phải đánh giá impact.
+- **Disposition:** Analyst hoàn tất ba task điều tra và đóng Case; Case end date là 02:09 ngày 31/12/2026. Kết quả được ghi nhận là hoạt động mô phỏng đã xác minh trong phạm vi lab.
+- **Scope:** Không có Event `4624` khớp trong query đã nêu. Dữ liệu này không đủ để kết luận về account compromise ngoài phạm vi endpoint, identity và thời gian đã kiểm tra.
+
+`LogonType=3` là network logon và không được xem là bằng chứng riêng cho RDP. Evidence TheHive Alert ghi status `New`; không có kết quả được suy ra về trạng thái Alert sau thời điểm chụp. Workflow tự tạo Alert và IP observable; tạo Case, TTP mapping, investigation và closure là thao tác analyst. Không có evidence về automated containment.
